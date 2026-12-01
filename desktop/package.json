@@ -51,10 +51,10 @@
     "copyright": "© 2026 4VD"
   },
   "devDependencies": {
-    "electron": "^44.7.2",
+    "electron": "^44.11.6",
     "electron-builder": "^26.15.3"
   },
   "dependencies": {
-    "electron-updater": "^6.8.9"
+    "electron-updater": "^6.8.11"
   }
 }

@@ -578,7 +578,7 @@ export function toDto(row: AssetRow, now: Date, timeZone: string): AssetDto {
     status,
     place: row.place,
     note: row.note,
-    small: asset.cost < SMALL_ASSET_LIMIT,
+    small: asset.cost <= SMALL_ASSET_LIMIT,
     bill: row.bill_id === null ? null : { id: row.bill_id, number: row.bill_number, supplier: row.supplier_name },
     disposal:
       row.disposal && row.disposed_on

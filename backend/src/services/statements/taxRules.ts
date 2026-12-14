@@ -13,7 +13,9 @@ import { PAYROLL_RULES, rulesFor } from '../payroll/payrollRules.js';
  * DEFAULT (accountant to confirm, handoff.md): the PD bands are the monthly
  * wage tax bands times 12 (Law 05/L-028 as amended by 08/L-142): 0% up to
  * €3,000, 8% up to €5,400, 10% above. Only businesses taxed on their real
- * profit are covered, not the 3% / 9% turnover scheme for those under €30,000.
+ * profit are covered, not the 3% / 9% turnover scheme for those under €30,000
+ * (a company, 06/L-105 Art. 38.2.1) or €50,000 (an individual business,
+ * 05/L-028 Art. 43.2.1).
  */
 export type DeclarationForm = 'CD' | 'PD';
 export const formOf = (legalForm: LegalForm): DeclarationForm => (legalForm === 'individual' ? 'PD' : 'CD');

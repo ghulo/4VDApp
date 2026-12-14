@@ -11,10 +11,11 @@ import { zonedDay } from '../../utils/zonedDates.js';
  * - Straight-line: the same amount every month, a year's rate times the cost
  *   (less what it should still be worth at the end), divided by 12. The tax law
  *   (06/L-105) and the books use the same rates, so there is one schedule.
- * - Rates by kind: buildings 5%, furniture, equipment, vehicles and computers
- *   20%, machinery and anything else 10%, intangibles (software, licences) 20%
- *   (five years; the law allows up to 20). Land never wears out. Each asset can
- *   have its own rate.
+ * - Rates by kind (06/L-105 Art. 16 and 20): buildings 5%; vehicles, computers,
+ *   office furniture and office equipment 20% ("equipment" is computers and
+ *   office equipment); machinery and anything else 10% ("other"); intangibles
+ *   (software, licences) over the life in their contract, else 20 years, so 5%.
+ *   Land never wears out. Each asset can have its own rate.
  * - It starts the month after it is put to use and runs through the month it
  *   is sold or thrown away.
  * - A month is worked out once it is over (and at once for an asset sold in
@@ -28,11 +29,11 @@ export const DEFAULT_RATES: Record<AssetCategory, number> = {
   vehicle: 20,
   building: 5,
   land: 0,
-  intangible: 20,
+  intangible: 5,
   other: 10,
 };
 
-/** Under this, the tax rules let a purchase be a cost at once instead of an asset (to confirm with the accountant). */
+/** Up to and including this, the tax law lets a purchase be a cost at once instead of an asset (06/L-105 Art. 16.7), unless it is part of a whole worth more. */
 export const SMALL_ASSET_LIMIT = 1000;
 
 /** "2026-03-14" → "2026-03-01". */

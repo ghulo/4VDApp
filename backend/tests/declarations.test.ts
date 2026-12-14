@@ -77,29 +77,42 @@ describe('the yearly declaration (CD / PD)', () => {
     expect(off.body.data.tax).toBe(4.95);
   });
 
-  it('adds back what is not deductible and carries losses forward for six years', async () => {
+  it('adds back what is not deductible and carries a company loss forward for four years', async () => {
     await sellOn(`${LAST}-03-10`);
     await sellOn(`${LAST}-05-10`);
-    // €30 of representation: only 2% of €169.50 income (€3.39) is allowed.
+    // €30 of representation: only 1% of €169.50 income (€1.70) is allowed (06/L-105 Art. 12.2).
     const entry = await api()
       .post('/api/books/entries')
       .set(auth())
       .send({ date: `${LAST}-06-01`, description: 'Dinner with a supplier', lines: [{ accountId: await accountId('6020'), debit: 30 }, { accountId: await accountId('1111'), credit: 30 }] });
     expect(entry.status).toBe(201);
+    // Gifts (€12) and entertainment (€8) are never deductible (06/L-105 Art. 9.1.8, 9.1.13).
+    const gifts = await api()
+      .post('/api/books/entries')
+      .set(auth())
+      .send({
+        date: `${LAST}-06-02`,
+        description: 'Gifts and a night out',
+        lines: [{ accountId: await accountId('6600'), debit: 12 }, { accountId: await accountId('6910'), debit: 8 }, { accountId: await accountId('1111'), credit: 20 }],
+      });
+    expect(gifts.status).toBe(201);
 
     const cd = await declaration();
-    expect(cd.bookProfit).toBe(19.5);
-    expect(cd.adjustments[0]).toMatchObject({ key: 'representation', spent: 30, allowed: 3.39, suggested: 26.61, amount: 26.61, overridden: false });
-    expect(cd.adjustedProfit).toBe(46.11);
+    expect(cd.bookProfit).toBe(-0.5);
+    expect(cd.adjustments[0]).toMatchObject({ key: 'representation', spent: 30, allowed: 1.7, suggested: 28.3, amount: 28.3, overridden: false });
+    expect(cd.adjustments[2]).toMatchObject({ key: 'not_deductible', spent: 20, allowed: 0, amount: 20 });
+    expect(cd.adjustedProfit).toBe(47.8);
 
     // The accountant's own figure, a fine and a loss from a TREFIN year.
-    expect((await saveInputs({ earlierLosses: [{ year: LAST - 7, amount: 50 }] })).status).toBe(400);
+    // A company's loss counts for 4 tax periods (06/L-105 Art. 24.2): five years back is refused.
+    expect((await saveInputs({ earlierLosses: [{ year: LAST - 5, amount: 50 }] })).status).toBe(400);
     const saved = await saveInputs({ representation: 10, fines: 20, other: [{ label: 'Private car costs', amount: 5 }], earlierLosses: [{ year: LAST - 1, amount: 30 }] });
     expect(saved.status).toBe(200);
     const data = saved.body.data;
     expect(data.adjustments.map((line: { key: string; amount: number }) => [line.key, line.amount])).toEqual([
       ['representation', 10],
       ['donations', 0],
+      ['not_deductible', 20],
       ['fines', 20],
       ['other', 5],
     ]);
@@ -197,6 +210,9 @@ describe('the yearly declaration (CD / PD)', () => {
     expect(pd.carwash.included).toBe(false);
     expect(pd.income.lines.some((line: { key: string }) => line.key === 'carwash_takings')).toBe(false);
     expect((await api().get(`/api/books/year/${LAST}`).set(auth(accountantToken))).body.data.form).toBe('PD');
+    // An individual business carries a loss for 6 years (05/L-028 Art. 26.2), not the company's 4.
+    expect((await saveInputs({ earlierLosses: [{ year: LAST - 6, amount: 50 }] })).status).toBe(200);
+    expect((await saveInputs({ earlierLosses: [{ year: LAST - 7, amount: 50 }] })).status).toBe(400);
   });
 
   it('is read with the books and downloads as Excel and as a page to print', async () => {

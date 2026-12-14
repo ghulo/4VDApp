@@ -46,6 +46,8 @@ export interface LeaveBalance {
   earned: number;
   taken: number;
   adjusted: number;
+  /** Days not used by 30 June of the year after they were earned. */
+  lapsed: number;
   balance: number;
 }
 

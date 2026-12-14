@@ -643,7 +643,7 @@ function LeaveTiles({ leave }: { leave: LeaveBalance }) {
     <StatGrid compact>
       <StatTile label={w.yearly} value={formatDays(leave.yearly)} />
       <StatTile label={w.earned} value={formatDays(leave.earned)} hint={leave.adjusted ? `${w.adjusted}: ${formatDays(leave.adjusted)}` : undefined} />
-      <StatTile label={w.taken} value={formatDays(leave.taken)} />
+      <StatTile label={w.taken} value={formatDays(leave.taken)} hint={leave.lapsed ? w.lapsed(formatDays(leave.lapsed)) : undefined} />
       <StatTile label={w.balance} value={formatDays(leave.balance)} tone={leave.balance < 0 ? 'warn' : 'default'} />
     </StatGrid>
   );
@@ -1177,6 +1177,8 @@ function PayForm({ detail, kind, onSaved }: { detail: PayrollMonthDetail; kind: 
     places.data?.find((place) => place.kind === 'bank' && place.isDefault && !place.archived)?.id ??
     places.data?.find((place) => place.kind === 'bank' && !place.archived)?.id ??
     null;
+  // Wages only from a bank account (Law 08/L-257 Art. 6.13); the API refuses a till or the safe.
+  const hasBank = places.data?.some((place) => place.kind === 'bank' && !place.archived) ?? true;
   const names = new Map(detail.lines.map((line) => [line.employeeId, line.name]));
   const total =
     kind === 'wages'
@@ -1212,8 +1214,8 @@ function PayForm({ detail, kind, onSaved }: { detail: PayrollMonthDetail; kind: 
 
   return (
     <form className="settings-form" onSubmit={handleSubmit}>
-      <Field label={w.place}>
-        {places.data ? <PlaceSelect places={places.data} value={placeId} onChange={setPlaceId} required /> : <Loading />}
+      <Field label={w.place} hint={kind === 'wages' ? (hasBank ? w.placeWagesHint : w.noBank) : undefined}>
+        {places.data ? <PlaceSelect places={places.data} value={placeId} onChange={setPlaceId} kinds={kind === 'wages' ? ['bank'] : undefined} required /> : <Loading />}
       </Field>
       <Field label={w.day}>
         <DateField required max={today()} value={paidOn} onChange={setPaidOn} />

@@ -6194,7 +6194,8 @@ export const en = {
       facts: 'Contract',
       monthly: 'A full month',
       leave: 'Annual leave',
-      leaveHint: 'Earned a twelfth of the year’s days for each month worked; days not taken carry on.',
+      leaveHint: 'Earned a twelfth of the year’s days for each month worked. A year’s days must be taken by 30 June of the next year; what is left then lapses. Official holidays are not leave days.',
+      lapsed: (days: string) => `Lapsed after 30 June: ${days}`,
       earned: 'Earned',
       taken: 'Taken',
       adjusted: 'Corrections',
@@ -6299,6 +6300,8 @@ export const en = {
     },
     payForm: {
       place: 'Paid from',
+      placeWagesHint: 'Wages are paid through a bank account by law, never from a till or the safe.',
+      noBank: 'Add the business bank account under Money first: wages are paid through a bank by law.',
       day: 'Day paid',
       who: 'Who is paid',
       whoHint: 'Everyone still owed is ticked. Untick anyone paid another way.',

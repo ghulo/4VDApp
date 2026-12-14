@@ -6160,7 +6160,8 @@ export const sq: Catalogue = {
       facts: 'Kontrata',
       monthly: 'Një muaj i plotë',
       leave: 'Pushimi vjetor',
-      leaveHint: 'Fitohet një e dymbëdhjeta e ditëve të vitit për çdo muaj pune; ditët e pamarra mbeten.',
+      leaveHint: 'Fitohet një e dymbëdhjeta e ditëve të vitit për çdo muaj pune. Ditët e një viti merren deri më 30 qershor të vitit pas; ato që mbeten atëherë humbin. Festat zyrtare nuk janë ditë pushimi vjetor.',
+      lapsed: (days) => `Humbur pas 30 qershorit: ${days}`,
       earned: 'Të fituara',
       taken: 'Të marra',
       adjusted: 'Korrigjime',
@@ -6265,6 +6266,8 @@ export const sq: Catalogue = {
     },
     payForm: {
       place: 'Paguar nga',
+      placeWagesHint: 'Pagat paguhen përmes llogarisë bankare sipas ligjit, kurrë nga arka apo kasaforta.',
+      noBank: 'Shto së pari llogarinë bankare të biznesit te Paratë: pagat paguhen përmes bankës sipas ligjit.',
       day: 'Dita e pagesës',
       who: 'Kush paguhet',
       whoHint: 'Të gjithë që ende presin pagën janë të shënuar. Hiqe shenjën për këdo që u pagua ndryshe.',

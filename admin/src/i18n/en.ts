@@ -3835,7 +3835,7 @@ export const en = {
     results: {
       68: { label: 'Credit from last month', hint: 'What last month’s return carried on (box 71).' },
       69: { label: 'Credit this month', hint: 'When you can claim back more than you charged: boxes 67 and 68, less box 30.' },
-      70: { label: 'Refund asked for', hint: 'The part of the credit you ask ATK to pay back. At most box 69.' },
+      70: { label: 'Refund asked for', hint: 'The part of the credit you ask ATK to pay back. At most box 69, and only after 3 months in a row in credit with over €3,000 at the end of the third.' },
       71: { label: 'Credit for next month', hint: 'Box 69 less the refund: it lowers next month’s VAT.' },
       72: { label: 'VAT to pay', hint: 'Box 30, less boxes 67 and 68, when that is more than nothing.' },
     },
@@ -3875,13 +3875,13 @@ export const en = {
           ? `Bill ${p.number} from ${p.supplier}: a line at ${p.rate} shows ${p.vat} VAT, but ${p.expected} is that rate.`
           : `Bill ${p.number} from ${p.supplier}: its VAT ${p.vat} is ${p.rate} of the amount, which is no VAT rate.`,
       cash_over_limit: (p: { supplier: string; number: string; total: string; cash: string }) =>
-        `Bill ${p.number} from ${p.supplier} is ${p.total}, and ${p.cash} of it was paid in cash. A cost over €500 must be paid through a bank to count against profit tax.`,
+        `Bill ${p.number} from ${p.supplier} is ${p.total}, and ${p.cash} of it was paid in cash. A purchase over €300 from another business must be paid through a bank by law.`,
       order_without_bill: (p: { supplier: string; day: string }) => `The delivery from ${p.supplier} on ${p.day} has no bill yet, so its VAT is missing from this month.`,
       books_differ: (p: { books: string; vat: string }) => `The books show ${p.books} of VAT for the month, but the return works out ${p.vat}. Look at the VAT accounts.`,
     },
     over500: {
       title: 'Purchases over €500',
-      description: 'Bills over €500 counted this month, with how they were paid. One paid in cash cannot be taken off profit tax.',
+      description: 'Bills over €500 counted this month, with how they were paid. The yearly list of purchases over €500 that ATK asks for.',
       empty: 'No bill over €500 this month',
       date: 'Date',
       supplier: 'Supplier',

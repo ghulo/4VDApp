@@ -3807,7 +3807,7 @@ export const sq: Catalogue = {
     results: {
       68: { label: 'Teprica nga muaji i kaluar', hint: 'Çfarë bartte deklarata e muajit të kaluar (kutia 71).' },
       69: { label: 'Teprica e këtij muaji', hint: 'Kur zbret më shumë se sa ke llogaritur: kutitë 67 dhe 68, pa kutinë 30.' },
-      70: { label: 'Kërkesa për rimbursim', hint: 'Pjesa e tepricës që i kërkon ATK-së ta kthejë. Jo më shumë se kutia 69.' },
+      70: { label: 'Kërkesa për rimbursim', hint: 'Pjesa e tepricës që i kërkon ATK-së ta kthejë. Jo më shumë se kutia 69, dhe vetëm pas 3 muajve radhazi në kreditim me mbi €3,000 në fund të të tretit.' },
       71: { label: 'Teprica për muajin tjetër', hint: 'Kutia 69 pa rimbursimin: ul TVSH-në e muajit tjetër.' },
       72: { label: 'TVSH për të paguar', hint: 'Kutia 30, pa kutitë 67 dhe 68, kur kjo është më shumë se zero.' },
     },
@@ -3847,13 +3847,13 @@ export const sq: Catalogue = {
           ? `Fatura ${p.number} nga ${p.supplier}: një rresht me ${p.rate} ka ${p.vat} TVSH, por me atë normë del ${p.expected}.`
           : `Fatura ${p.number} nga ${p.supplier}: TVSH-ja ${p.vat} është ${p.rate} e shumës, që nuk është asnjë normë TVSH-je.`,
       cash_over_limit: (p: { supplier: string; number: string; total: string; cash: string }) =>
-        `Fatura ${p.number} nga ${p.supplier} është ${p.total}, dhe ${p.cash} prej saj u pagua me para në dorë. Një shpenzim mbi €500 duhet paguar përmes bankës që të zbritet nga tatimi në fitim.`,
+        `Fatura ${p.number} nga ${p.supplier} është ${p.total}, dhe ${p.cash} prej saj u pagua me para në dorë. Një blerje mbi €300 nga një biznes tjetër duhet paguar përmes bankës sipas ligjit.`,
       order_without_bill: (p: { supplier: string; day: string }) => `Furnizimi nga ${p.supplier} më ${p.day} nuk ka ende faturë, ndaj TVSH-ja e tij mungon në këtë muaj.`,
       books_differ: (p: { books: string; vat: string }) => `Librat tregojnë ${p.books} TVSH për muajin, por deklarata del ${p.vat}. Shiko llogaritë e TVSH-së.`,
     },
     over500: {
       title: 'Blerjet mbi €500',
-      description: 'Faturat mbi €500 të llogaritura këtë muaj, me mënyrën e pagesës. Ajo që paguhet me para në dorë nuk zbritet nga tatimi në fitim.',
+      description: 'Faturat mbi €500 të llogaritura këtë muaj, me mënyrën e pagesës. Lista vjetore e blerjeve mbi €500 që kërkon ATK.',
       empty: 'Asnjë faturë mbi €500 këtë muaj',
       date: 'Data',
       supplier: 'Furnitori',

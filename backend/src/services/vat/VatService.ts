@@ -25,11 +25,19 @@ import {
 /** Cost categories that are not purchases (pay and taxes), left off the VAT return. */
 const NOT_PURCHASES = new Set(['wages', 'taxes']);
 /**
- * A purchase over this, paid in cash, is listed before filing: Kosovo's profit
- * tax rule says such a cost is not deductible unless paid through a bank.
- * Kept until the accountant says whether it still applies (handoff.md).
+ * A bill over this with any part paid in cash is listed before filing: a payment
+ * over €300 between businesses must go through a bank (Law 08/L-257 Art. 6.9).
  */
-export const CASH_LIMIT = 500;
+export const CASH_LIMIT = 300;
+/** Bills over this are listed with how they were paid: the yearly statement of purchases over €500 (Law 08/L-257 Art. 3.1.26.2; TREFIN's list). */
+export const OVER_LIMIT = 500;
+/**
+ * A refund (box 70) can be asked only after 3 months in a row in credit, with
+ * the credit over €3,000 at the end of the third (Law 05/L-037 Art. 40.2.1).
+ * The exporters' monthly refund (Art. 40.2.2) isn't covered: 4VD keeps no exports.
+ */
+export const REFUND_MONTHS = 3;
+export const REFUND_MINIMUM = 3000;
 /** The VAT return is due by this day of the next month. */
 export const DUE_DAY = 20;
 
@@ -461,7 +469,7 @@ export class VatService {
       }
     }
 
-    for (const row of await this.over500(month)) {
+    for (const row of await this.over500(month, CASH_LIMIT)) {
       if (row.cash <= 0) continue;
       checks.push({ kind: 'cash_over_limit', to: `/bills/${row.billId}`, facts: { billId: row.billId, number: row.number, supplier: row.supplier, total: row.total, cash: row.cash } });
     }
@@ -513,7 +521,7 @@ export class VatService {
   }
 
   /** Bills over €500 in the month, with how they were paid (TREFIN's "purchases over 500 euro"). */
-  async over500(monthKey: string): Promise<Over500Row[]> {
+  async over500(monthKey: string, limit = OVER_LIMIT): Promise<Over500Row[]> {
     const month = firstDay(monthKey);
     const { rows } = await sql<{ id: number; day: string; name: string | null; note: string | null; nui: string | null; number: string | null; total: string; bank: string; cash: string }>`
       select b.id, to_char(b.issued_on, 'YYYY-MM-DD') as day, s.name, b.note, s.nui, b.number, b.amount + b.withheld as total,
@@ -522,7 +530,7 @@ export class VatService {
       from supplier_bills b
       left join suppliers s on s.id = b.supplier_id
       where coalesce(b.vat_month, date_trunc('month', b.issued_on)::date) = ${month}::date
-        and b.voided_at is null and b.trefin_ref is null and b.kind = 'bill' and b.amount + b.withheld > ${CASH_LIMIT}
+        and b.voided_at is null and b.trefin_ref is null and b.kind = 'bill' and b.amount + b.withheld > ${limit}
       order by b.issued_on, b.id
     `.execute(this.db);
     return rows.map((row) => {
@@ -626,6 +634,17 @@ export class VatService {
       const credit = roundMoney(current.boxes[67]! + (values.carriedIn ?? current.boxes[68]!) - current.boxes[30]!);
       if (values.refund > Math.max(credit, 0)) {
         throw new ValidationError(credit > 0 ? `A refund can be at most the credit, €${credit.toFixed(2)}.` : 'There is no credit this month to ask back.');
+      }
+      if (credit <= REFUND_MINIMUM) {
+        throw new ValidationError(`A refund can be asked only when the credit is over €${REFUND_MINIMUM.toLocaleString('en')} (it is €${credit.toFixed(2)}). Carry it to next month instead.`);
+      }
+      const first = await this.firstMonth();
+      for (let back = 1; back < REFUND_MONTHS; back += 1) {
+        const earlier = addMonths(month, -back);
+        const inCredit = first !== null && earlier >= first && (await this.month(short(earlier))).boxes[69]! > 0;
+        if (!inCredit) {
+          throw new ValidationError(`A refund can be asked only after ${REFUND_MONTHS} months in a row in credit, and ${short(earlier)} was not in credit in 4VD. Carry it to next month instead.`);
+        }
       }
     }
     await this.db.transaction().execute(async (trx) => {

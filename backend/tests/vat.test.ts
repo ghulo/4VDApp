@@ -110,6 +110,17 @@ describe('the VAT return', () => {
     expect(page.text).toContain('Till sales (1)');
   });
 
+  it('lists a bill over €300 paid partly in cash before filing (08/L-257 Art. 6.9)', async () => {
+    const bill = (await billOn(`${LAST}-10`, { number: 'CASH-1', amount: 354, vatAmount: 54 })).body.data;
+    const small = (await billOn(`${LAST}-11`, { number: 'CASH-2', amount: 295, vatAmount: 45 })).body.data;
+    for (const id of [bill.id, small.id]) {
+      const paid = await api().post(`/api/bills/${id}/payments`).set(auth()).send({ paidOn: `${LAST}-12`, method: 'cash', amount: 100 });
+      expect([200, 201], JSON.stringify(paid.body)).toContain(paid.status);
+    }
+    const checks = (await vatMonth(LAST)).checks.filter((check: { kind: string }) => check.kind === 'cash_over_limit');
+    expect(checks.map((check: { facts: { number: string } }) => check.facts.number)).toEqual(['CASH-1']);
+  });
+
   it('lists checks before filing: a bill from a supplier with no NUI', async () => {
     // Suppliers from before NUIs were asked for can still have none.
     const { id: noNui } = await context.db.insertInto('suppliers').values({ name: 'No Papers' }).returning('id').executeTakeFirstOrThrow();
@@ -199,15 +210,28 @@ describe('filing a month', () => {
   it('caps a refund at the credit, and lets box 68 be typed only for the first month', async () => {
     await billOn(`${EARLIER}-12`);
     expect((await api().put(`/api/vat/${EARLIER}`).set(auth(accountantToken)).send({ refund: 50 })).status).toBe(400);
-    const saved = await api().put(`/api/vat/${EARLIER}`).set(auth(accountantToken)).send({ refund: 10, carriedIn: 5 });
+    // A credit of €23 is far below the €3,000 a refund needs (05/L-037 Art. 40.2.1).
+    expect((await api().put(`/api/vat/${EARLIER}`).set(auth(accountantToken)).send({ refund: 10, carriedIn: 5 })).status).toBe(400);
+    const saved = await api().put(`/api/vat/${EARLIER}`).set(auth(accountantToken)).send({ carriedIn: 5 });
     expect(saved.status).toBe(200);
     expect(saved.body.data.boxes[68]).toBe(5);
     // In History, so the typed figures can be traced.
-    expect((await context.db.selectFrom('activity_log').select('summary').where('action', '=', 'vat.figures_typed').execute()).map((row) => row.summary).at(-1)).toMatch(/refund asked .*10.00, credit carried in .*5.00/);
-    expect(saved.body.data.boxes[70]).toBe(10);
-    expect(saved.body.data.boxes[71]).toBe(13);
+    expect((await context.db.selectFrom('activity_log').select('summary').where('action', '=', 'vat.figures_typed').execute()).map((row) => row.summary).at(-1)).toMatch(/credit carried in .*5.00/);
+    expect(saved.body.data.boxes[70]).toBe(0);
+    expect(saved.body.data.boxes[71]).toBe(23);
     expect((await api().put(`/api/vat/${LAST}`).set(auth(accountantToken)).send({ carriedIn: 5 })).status).toBe(400);
-    expect((await vatMonth(LAST)).boxes[68]).toBe(13);
+    expect((await vatMonth(LAST)).boxes[68]).toBe(23);
+  });
+
+  it('asks a refund only after three months in a row in credit and over €3,000 (05/L-037 Art. 40.2.1)', async () => {
+    for (const day of [`${EARLIER}-12`, `${LAST}-12`, `${THIS}-01`]) expect((await billOn(day, { number: `BIG-${day}`, amount: 11800, vatAmount: 1800 })).status).toBe(201);
+    // Last month: €3,600 in credit, but only two months in credit since the books started.
+    expect((await api().put(`/api/vat/${LAST}`).set(auth(accountantToken)).send({ refund: 3500 })).status).toBe(400);
+    // This month: the third month in a row, €5,400 in credit.
+    const asked = await api().put(`/api/vat/${THIS}`).set(auth(accountantToken)).send({ refund: 4000 });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    expect(asked.body.data.boxes[70]).toBe(4000);
+    expect(asked.body.data.boxes[71]).toBe(1400);
   });
 
   it('puts the unfiled months in To do until they are filed', async () => {

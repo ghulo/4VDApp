@@ -269,7 +269,13 @@ function Inputs({ data, canEdit }: { data: Declaration; canEdit: boolean }) {
   const [don, setDon] = useState(moneyText(data.inputs.donations));
   const [fines, setFines] = useState(data.inputs.fines ? String(data.inputs.fines) : '');
   const [other, setOther] = useState(data.inputs.other.map((line) => ({ label: line.label, amount: String(line.amount) })));
-  const [losses, setLosses] = useState(data.inputs.earlierLosses.map((loss) => ({ year: String(loss.year), amount: String(loss.amount) })));
+  // A company carries a loss 4 tax periods (06/L-105 Art. 24.2), an individual business 6 years (05/L-028 Art. 26.2); the API checks the same.
+  const carried = data.form === 'CD' ? 4 : 6;
+  const lossYears = Array.from({ length: carried }, (_, index) => data.year - carried + index);
+  // A loss typed under the old 6-year rule that no longer counts is left out, so the form still saves.
+  const [losses, setLosses] = useState(
+    data.inputs.earlierLosses.filter((loss) => loss.year >= data.year - carried).map((loss) => ({ year: String(loss.year), amount: String(loss.amount) })),
+  );
   const toInputs = (): DeclarationInputs => ({
     includeCarwash,
     representation: rep.trim() === '' ? null : Number(rep),
@@ -283,9 +289,6 @@ function Inputs({ data, canEdit }: { data: Declaration; canEdit: boolean }) {
     mutationFn: () => declarationApi.setInputs(data.year, toInputs()),
     onSuccess: (next) => queryClient.setQueryData(['books', 'declaration', data.year], next),
   });
-  // A company carries a loss 4 tax periods (06/L-105 Art. 24.2), an individual business 6 years (05/L-028 Art. 26.2); the API checks the same.
-  const carried = data.form === 'CD' ? 4 : 6;
-  const lossYears = Array.from({ length: carried }, (_, index) => data.year - carried + index);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();

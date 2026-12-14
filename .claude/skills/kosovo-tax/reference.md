@@ -16,11 +16,11 @@ Paths are under `backend/src/`. Each rule names the file and symbol that holds i
   - Supplier returns/credits: 18% → 16/17, 8% → 18/19.
   - Fixed asset sold: like a sale, in the normal sales boxes. **Default, unconfirmed.**
   - Not used yet (stay 0): bad debt, other adjustments, non-deductible (33/34), farmers (51/52).
-  - Result: 30 = VAT charged, 67 = VAT claimable, 68 = credit carried in, 69 credit, 70 refund asked (capped at 69), 71 carried to next month, 72 to pay.
+  - Result: 30 = VAT charged, 67 = VAT claimable, 68 = credit carried in, 69 credit, 70 refund asked (capped at 69; only after 3 months in a row in credit and over €3,000 at the end of the third, `REFUND_MONTHS`/`REFUND_MINIMUM`, 05/L-037 Art. 40.2.1), 71 carried to next month, 72 to pay.
 - **Left off the return:** wages and taxes (`NOT_PURCHASES` in `services/vat/VatService.ts`); carwash takings and wages. **Default, unconfirmed.**
 - **Due:** by the 20th of the next month (`DUE_DAY`, `VatService.ts`).
 - **Checks before filing** (`VatService.ts`, `CheckKind`):
-  - Cash purchases over €500 are listed, because such a cost may not be deductible unless paid by bank (`CASH_LIMIT`). **Default, unconfirmed.**
+  - A bill over €300 with any part paid in cash is flagged before filing (`CASH_LIMIT`, 08/L-257 Art. 6.9). Bills over €500 are listed with how they were paid (`OVER_LIMIT`, the yearly statement of purchases over €500, Art. 3.1.26.2). The €100 rule for part cash, part in kind (Art. 6.10) is not checked.
   - Missing NUI: only domestic bills that claim VAT (`no_nui`). **Default, unconfirmed.**
   - A month can be filed only once it is over. **Default, unconfirmed.**
   - Box 68 is typed by hand only in the first books month; later months carry it from the month before (`carriedInto`). **Default, unconfirmed.**
@@ -38,12 +38,12 @@ All figures: `PAYROLL_RULES` in `services/payroll/payrollRules.ts`, one set per 
 - **Trust pension** (Law 04/L-101): 5% employee (held back from gross) + 5% employer (on top). Each side may add a voluntary extra, capped at 15% per side in all (`maxPensionEachSide`). **Default, unconfirmed** (sources disagree).
 - **Second job:** all taxable pay at a flat 10%, no tax-free band (`secondaryRate`). **Default, unconfirmed.**
 - **Non-resident:** no Trust pension, normal tax bands (`payFromGross`, `nonResident`). **Default, unconfirmed.**
-- **Minimum wage:** €350 gross for a full-time main job, from 1 Oct 2024. 4VD only warns, never blocks (`minimumWage`). **Default, unconfirmed.**
+- **Minimum wage:** €350 gross for a full-time main job, from 1 Oct 2024. 4VD only warns, never blocks (`minimumWage`). **Default, unconfirmed.** Below it on a full-time main job worked the whole month, the employer's 5% pension is on the minimum wage, the employee's on the actual wage (`pensionFloor`, 04/L-101 Art. 6.6).
 - **Net-agreed pay:** `grossFromNet` finds the lowest gross whose net is at least the agreed net, to the cent. **Default, unconfirmed.**
 - **Part month:** only warned about, not prorated; the gross is changed by hand. **Default, unconfirmed.**
 - **Declare and pay ATK** by the 15th of the next month (`dueDay`, `dueDayOf`). **Default, unconfirmed.**
 - **ATK payroll declaration file:** `DECLARATION_FORMAT` in `services/payroll/payrollExport.ts`, TREFIN's monthly payroll columns. **Default, unconfirmed:** waiting on ATK's sample file.
-- **Leave** (`services/payroll/leave.ts`, Labour Law 03/L-212 Art. 32): at least 20 working days a year, +1 day per full 5 years of service (treated as law: **default, unconfirmed**). Earned 1/12 of the year per whole month worked (`earnedDays`). Untaken days carry on without limit. Leave days count Monday to Friday with no public holidays (`workingDays`). All **default, unconfirmed.**
+- **Leave** (`services/payroll/leave.ts`, Labour Law 03/L-212 Art. 32): at least 20 working days a year, +1 day per full 5 years of service (treated as law: **default, unconfirmed**). Earned 1/12 of the year per whole month worked (`earnedDays`). A year's days not used by 30 June of the next year lapse, oldest used first, nothing lapses after leaving (`lapsedDays`, Art. 37.6). Leave days count Monday to Friday less the official holidays and the weekday replacing a weekend one (`workingDays`, `holidays.ts`, 03/L-064 Art. 2 and 4, 03/L-212 Art. 34.1); the two Eids are not known ahead (set by the Government's yearly calendar) and are taken off by hand. Wages are paid only from a bank account (`checkPlace`, 08/L-257 Art. 6.13).
 - **Carwash staff** are on the same ATK declaration but not booked, so declared payroll won't match the books and those wages aren't deducted for profit tax (`payroll` in `services/books/postingRules.ts`). **Default, unconfirmed.**
 
 ## 3. Profit tax, TM instalments, yearly declaration
@@ -122,14 +122,9 @@ ATK's EDI books sample (`EDI_FORMAT`), ATK's payroll declaration sample (`DECLAR
 
 Read from https://github.com/lexifina/kosovo-law (the Gazette's text, Albanian checked for every figure below). The repo holds each act **as enacted**: amendments are separate acts, not applied to the text, so read the amending acts too (`data/amendments.csv`). What the code does stays in sections 1-6; this section says where the law agrees or not. Nothing in the code was changed by this check.
 
-**Law says otherwise than the code** (decide with the user, then fix):
+**Law said otherwise than the code** (all fixed):
 - **Fixed (profit tax, 2026-12-14):** representation 1%, gifts and entertainment added back in full, losses 4 years CD / 6 PD, PD threshold €50,000 in the comments, intangibles 5%, asset kinds relabelled (equipment = computers and office, other = machines), €1,000 itself counts as small. Now in sections 3 and 5.
-- **Cash payments between businesses: limit €300**, and €100 where part is paid in kind (08/L-257 Art. 6.9-6.10). Code lists cash bills over €500 (`CASH_LIMIT`). The €500 in that law is the yearly statement of purchases over €500 per supplier (Art. 3.1.26.2), a separate duty.
-- **Wages must be paid through a licensed financial institution** (08/L-257 Art. 6.13). Payroll lets any money place pay, the till and safe included (`PayrollService.checkPlace`).
-- **Leave on public holidays:** an official holiday on a working day is not a leave day (Labour Law 03/L-212 Art. 34.1). Code counts Monday to Friday with no holidays (`workingDays`).
-- **Leave carry-over:** all leave must be used by 30 June of the next year (03/L-212 Art. 37.6); unused leave is paid out only when the job ends (Art. 32.5), or if the employer's fault kept it untaken (Art. 38.2). Code carries untaken days without limit.
-- **VAT refund (box 70):** only after 3 months in a row in credit and over €3,000 at the end of the third (exporters: over €3,000 any month), and all returns filed (05/L-037 Art. 40.2). Code caps the refund only at box 69 (`vatResult`).
-- **Pension under the minimum wage:** if a full-time wage is below the minimum wage, the employer pays 5% of the minimum wage (04/L-101 Art. 6.6). Code takes 5% of the actual gross.
+- **Fixed (payroll and VAT, 2026-12-14):** cash over €300 flagged, wages only through a bank, official holidays not leave days, leave lapses after 30 June of the next year, VAT refund after 3 months in credit and over €3,000, employer pension on the minimum wage. Now in sections 1 and 2. Not covered: the €100 part-in-kind cash rule (Art. 6.10), the exporters' monthly refund (Art. 40.2.2, 4VD has no exports), the refund's "all returns filed" condition, the Eids.
 
 **Law confirms a default** (can leave the Accountant list):
 - Rates 18% and 8% (05/L-037 Art. 26); VAT return and payment by the 20th (Art. 54.1); monthly periods (Art. 53).

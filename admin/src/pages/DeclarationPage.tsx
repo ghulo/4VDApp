@@ -283,7 +283,9 @@ function Inputs({ data, canEdit }: { data: Declaration; canEdit: boolean }) {
     mutationFn: () => declarationApi.setInputs(data.year, toInputs()),
     onSuccess: (next) => queryClient.setQueryData(['books', 'declaration', data.year], next),
   });
-  const lossYears = Array.from({ length: 6 }, (_, index) => data.year - 6 + index);
+  // A company carries a loss 4 tax periods (06/L-105 Art. 24.2), an individual business 6 years (05/L-028 Art. 26.2); the API checks the same.
+  const carried = data.form === 'CD' ? 4 : 6;
+  const lossYears = Array.from({ length: carried }, (_, index) => data.year - carried + index);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -337,7 +339,7 @@ function Inputs({ data, canEdit }: { data: Declaration; canEdit: boolean }) {
             <span id="declaration-losses" className="field__label">
               {w.losses}
             </span>
-            <p className="field__hint">{w.lossesHint(data.year - 6, data.year - 1)}</p>
+            <p className="field__hint">{w.lossesHint(carried, data.year - carried, data.year - 1)}</p>
             {losses.map((loss, index) => (
               <div key={index} className="declaration__pair">
                 <select aria-label={w.lossYear} name={`loss-year-${index}`} value={loss.year} onChange={(event) => setLosses(losses.map((item, at) => (at === index ? { ...item, year: event.target.value } : item)))}>

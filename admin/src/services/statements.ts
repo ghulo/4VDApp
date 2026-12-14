@@ -176,7 +176,7 @@ export const canPayTax = (role: UserRole) => role === 'developer' || role === 'm
 export type DeclarationForm = 'CD' | 'PD';
 export type DeclarationIncomeKey = 'sales' | 'other_income' | 'financial_income' | 'carwash_takings';
 export type DeclarationCostKey = 'cost_of_goods' | 'wages' | 'depreciation' | 'rent' | 'running' | 'financial_costs' | 'other_costs' | 'carwash_costs';
-export type AdjustmentKey = 'representation' | 'donations' | 'fines' | 'other';
+export type AdjustmentKey = 'representation' | 'donations' | 'not_deductible' | 'fines' | 'other';
 
 export interface DeclarationAccount {
   accountId: number;

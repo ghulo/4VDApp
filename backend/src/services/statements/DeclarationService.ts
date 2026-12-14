@@ -25,16 +25,22 @@ import { type InstalmentDto, TAX_INPUTS_KEY, type YearService } from './YearServ
 export const DECLARATION_DUE_MONTH_DAY = '03-31';
 
 /**
- * DEFAULTS (accountant to confirm, handoff.md):
- * - representation (6020, 6910) is deductible up to 2% of the year's income;
- * - gifts and donations (6300, 6600) up to 10% of taxable profit before them;
- * - a loss is carried forward for up to 6 years, oldest first.
+ * The law's limits (text read 2026-12-14, kosovo-tax reference.md section 8):
+ * - representation (6020) is deductible up to 1% of the year's gross income
+ *   (06/L-105 Art. 12.2; PD: 05/L-028 Art. 16.2);
+ * - donations (6300) up to 10% of taxable profit before them (06/L-105 Art. 11.1);
+ * - gifts (6600) and entertainment (6910) are never deductible (06/L-105
+ *   Art. 9.1.8 and 9.1.13; PD: 05/L-028 Art. 30.1.7-1.8): added back in full.
+ *   A gift carrying the business name and logo is representation: book it on 6020;
+ * - a loss is carried forward, oldest first, for 4 tax periods on the CD
+ *   (06/L-105 Art. 24.2) and 6 years on the PD (05/L-028 Art. 26.2).
  */
-export const REPRESENTATION_LIMIT = 0.02;
+export const REPRESENTATION_LIMIT = 0.01;
 export const DONATIONS_LIMIT = 0.1;
-export const LOSS_YEARS = 6;
-const REPRESENTATION_ACCOUNTS = ['6020', '6910'];
-const DONATION_ACCOUNTS = ['6300', '6600'];
+export const LOSS_YEARS: Record<DeclarationForm, number> = { CD: 4, PD: 6 };
+const REPRESENTATION_ACCOUNTS = ['6020'];
+const DONATION_ACCOUNTS = ['6300'];
+const NOT_DEDUCTIBLE_ACCOUNTS = ['6600', '6910'];
 const WAGE_ACCOUNTS = ['6500', '6510', '6520', '6530', '6540', '6550'];
 const DEPRECIATION_ACCOUNTS = ['6040', '6150'];
 const RENT_ACCOUNTS = ['6650'];
@@ -43,7 +49,7 @@ const FINANCIAL_COST_GROUP = 'Shpenzimet financiare';
 
 export type IncomeKey = 'sales' | 'other_income' | 'financial_income' | 'carwash_takings';
 export type CostKey = 'cost_of_goods' | 'wages' | 'depreciation' | 'rent' | 'running' | 'financial_costs' | 'other_costs' | 'carwash_costs';
-export type AdjustmentKey = 'representation' | 'donations' | 'fines' | 'other';
+export type AdjustmentKey = 'representation' | 'donations' | 'not_deductible' | 'fines' | 'other';
 
 export interface DeclarationAccount {
   accountId: number;
@@ -194,9 +200,9 @@ export class DeclarationService {
     return { included: true, takings: roundMoney(Number(takings?.total ?? 0)), wages: roundMoney(Number(wages?.total ?? 0)), bills: roundMoney(Number(bills?.total ?? 0)) };
   }
 
-  /** Losses of the six years before, less what later declarations already used. */
-  private async losses(year: number, typed: DeclarationInputs['earlierLosses']): Promise<Array<Omit<LossLine, 'used'>>> {
-    const first = year - LOSS_YEARS;
+  /** Losses of the years before that still count (LOSS_YEARS by form), less what later declarations already used. */
+  private async losses(year: number, typed: DeclarationInputs['earlierLosses'], form: DeclarationForm): Promise<Array<Omit<LossLine, 'used'>>> {
+    const first = year - LOSS_YEARS[form];
     const [closed, declared] = await Promise.all([
       this.db.selectFrom('book_years').select(['year', 'profit']).where('year', '>=', first).where('year', '<', year).execute(),
       this.db.selectFrom('tax_declarations').select(['year', 'filed']).where('year', '>=', first).where('year', '<', year).where('filed_at', 'is not', null).execute(),
@@ -287,14 +293,17 @@ export class DeclarationService {
     const fines = roundMoney(inputs.fines);
     const other = inputs.other.map((row) => ({ label: row.label, amount: roundMoney(row.amount) }));
     const otherTotal = sum(other.map((row) => row.amount));
+    const notDeductible = spentOn(NOT_DEDUCTIBLE_ACCOUNTS);
     const donationsSpent = spentOn(DONATION_ACCOUNTS);
-    const beforeDonations = roundMoney(bookProfit + representation + fines + otherTotal + donationsSpent);
+    const beforeDonations = roundMoney(bookProfit + representation + notDeductible + fines + otherTotal + donationsSpent);
     const donationsAllowed = roundMoney(Math.max(0, beforeDonations * DONATIONS_LIMIT));
     const donationsSuggested = roundMoney(Math.max(0, donationsSpent - donationsAllowed));
     const donations = inputs.donations ?? donationsSuggested;
     const adjustments: AdjustmentLine[] = [
       { key: 'representation', label: null, amount: representation, suggested: representationSuggested, spent: representationSpent, allowed: representationAllowed, overridden: inputs.representation !== null },
       { key: 'donations', label: null, amount: donations, suggested: donationsSuggested, spent: donationsSpent, allowed: donationsAllowed, overridden: inputs.donations !== null },
+      // Gifts and entertainment: the law allows none of it, so all of it goes back.
+      { key: 'not_deductible', label: null, amount: notDeductible, suggested: notDeductible, spent: notDeductible, allowed: 0, overridden: false },
       { key: 'fines', label: null, amount: fines, suggested: null, spent: null, allowed: null, overridden: false },
       ...other.map((row): AdjustmentLine => ({ key: 'other', label: row.label, amount: row.amount, suggested: null, spent: null, allowed: null, overridden: false })),
     ];
@@ -302,7 +311,7 @@ export class DeclarationService {
 
     // Losses carried forward, oldest first, only against a profit.
     let room = Math.max(0, adjustedProfit);
-    const losses: LossLine[] = (await this.losses(year, inputs.earlierLosses)).map((loss) => {
+    const losses: LossLine[] = (await this.losses(year, inputs.earlierLosses, form)).map((loss) => {
       const used = roundMoney(Math.min(room, Math.max(0, loss.amount - loss.usedBefore)));
       room = roundMoney(room - used);
       return { ...loss, used };
@@ -368,8 +377,9 @@ export class DeclarationService {
     if (input.representation !== null && input.representation < 0) throw new ValidationError("Representation added back can't be below zero.");
     if (input.donations !== null && input.donations < 0) throw new ValidationError("Donations added back can't be below zero.");
     if (input.fines < 0) throw new ValidationError("Fines can't be below zero.");
+    const lossYears = LOSS_YEARS[await this.years.form()];
     for (const loss of input.earlierLosses) {
-      if (loss.year >= year || loss.year < year - LOSS_YEARS) throw new ValidationError(`A loss is carried for ${LOSS_YEARS} years: pick a year from ${year - LOSS_YEARS} to ${year - 1}.`);
+      if (loss.year >= year || loss.year < year - lossYears) throw new ValidationError(`A loss is carried for ${lossYears} years: pick a year from ${year - lossYears} to ${year - 1}.`);
     }
     if (new Set(input.earlierLosses.map((loss) => loss.year)).size !== input.earlierLosses.length) throw new ValidationError('Type each year’s loss once.');
     const value = JSON.stringify({

@@ -15,7 +15,8 @@ import { type DeclarationForm, formOf, incomeTax } from './taxRules.js';
 
 /**
  * 4VD SH.P.K. pays corporate income tax: 10% of the year's profit (Law
- * 06/L-105). A business over €30,000 a year pays it ahead each quarter, by the
+ * 06/L-105). A company over €30,000 a year (an individual business: €50,000,
+ * 05/L-028 Art. 43) pays it ahead each quarter, by the
  * 15th after the quarter: a quarter of 110% of last year's tax. In its first
  * year, or after a year with a loss, it estimates from this year's profit
  * instead. What is left after the four instalments is paid with the annual

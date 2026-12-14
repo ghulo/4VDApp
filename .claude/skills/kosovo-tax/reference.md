@@ -116,3 +116,41 @@ The carwash belongs to 4VD SH.P.K. (one NUI) but is kept outside the books: its 
 ## 7. Still waiting on files from the accountant
 
 ATK's EDI books sample (`EDI_FORMAT`), ATK's payroll declaration sample (`DECLARATION_FORMAT`), a filed CD and PD (`DECLARATION_LAYOUT`), TREFIN exports (trial balance, partner balances, one month's books and VAT return), and a real Kosovo bank statement for the statement reader (`services/money/statementFile.ts`).
+
+## 8. Checked against the law text (2026-12-14)
+
+Read from https://github.com/lexifina/kosovo-law (the Gazette's text, Albanian checked for every figure below). The repo holds each act **as enacted**: amendments are separate acts, not applied to the text, so read the amending acts too (`data/amendments.csv`). What the code does stays in sections 1-6; this section says where the law agrees or not. Nothing in the code was changed by this check.
+
+**Law says otherwise than the code** (decide with the user, then fix):
+- **Representation:** law 1% of gross yearly income (06/L-105 Art. 12.2; PD: 05/L-028 Art. 16.2). Code 2% (`REPRESENTATION_LIMIT`).
+- **Gifts and entertainment are not deductible at all** (06/L-105 Art. 9.1.8 and 9.1.13; 05/L-028 Art. 30.1.7-1.8). Gifts with the business name and logo count as representation. Code puts 6600 (gifts) with donations under the 10% limit (`DONATION_ACCOUNTS`) and 6910 (entertainment) with representation (`REPRESENTATION_ACCOUNTS`).
+- **Donations** (6300): 10% of taxable income before them is right (06/L-105 Art. 11.1), but only to public-benefit bodies and with a receipt.
+- **Losses carried forward:** company (CD) 4 tax periods (06/L-105 Art. 24.2); individual business (PD) 6 years (05/L-028 Art. 26.2). Code 6 for both (`LOSS_YEARS`).
+- **PD turnover threshold is €50,000, not €30,000** (05/L-028 Art. 43.2: 3%/9% scheme up to €50,000; real-profit and TM instalments above). €30,000 is the company figure (06/L-105 Art. 38.2.1). Code comments use €30,000 for both (`taxRules.ts`, `YearService.ts`).
+- **Intangibles:** straight line over the life in the contract, else 20 years = 5% (06/L-105 Art. 20). Code 20% (`DEFAULT_RATES.intangible`).
+- **Category 3 is 10%:** plant and machinery and all not in 1 or 2; Category 2 (20%) is vehicles, computers, office furniture and office equipment (06/L-105 Art. 16.3-16.4). Code's "equipment 20%" is right only for office/IT equipment.
+- **Small assets:** "up to €1,000" includes €1,000 (Art. 16.7); code flags `cost < SMALL_ASSET_LIMIT`.
+- **Cash payments between businesses: limit €300**, and €100 where part is paid in kind (08/L-257 Art. 6.9-6.10). Code lists cash bills over €500 (`CASH_LIMIT`). The €500 in that law is the yearly statement of purchases over €500 per supplier (Art. 3.1.26.2), a separate duty.
+- **Wages must be paid through a licensed financial institution** (08/L-257 Art. 6.13). Payroll lets any money place pay, the till and safe included (`PayrollService.checkPlace`).
+- **Leave on public holidays:** an official holiday on a working day is not a leave day (Labour Law 03/L-212 Art. 34.1). Code counts Monday to Friday with no holidays (`workingDays`).
+- **Leave carry-over:** all leave must be used by 30 June of the next year (03/L-212 Art. 37.6); unused leave is paid out only when the job ends (Art. 32.5), or if the employer's fault kept it untaken (Art. 38.2). Code carries untaken days without limit.
+- **VAT refund (box 70):** only after 3 months in a row in credit and over €3,000 at the end of the third (exporters: over €3,000 any month), and all returns filed (05/L-037 Art. 40.2). Code caps the refund only at box 69 (`vatResult`).
+- **Pension under the minimum wage:** if a full-time wage is below the minimum wage, the employer pays 5% of the minimum wage (04/L-101 Art. 6.6). Code takes 5% of the actual gross.
+
+**Law confirms a default** (can leave the Accountant list):
+- Rates 18% and 8% (05/L-037 Art. 26); VAT return and payment by the 20th (Art. 54.1); monthly periods (Art. 53).
+- Import VAT is deducted on the customs declaration (SAD) naming the shop as importer (05/L-037 Art. 37.2.1): supports counting it in the customs paper's month.
+- A late purchase bill can still be claimed in a later month, but no later than the last month of the following calendar year (05/L-037 Art. 38.2). Code moves it to the next open month (no cut-off yet).
+- Wage tax and pension withheld: declare and pay within 15 days after the month (05/L-028 Art. 38.5; 06/L-105 Art. 31.1.4).
+- Second job: flat 10% (05/L-028 Art. 38.3). Note the law says "10% of the wages"; whether the employee's pension is taken off first is in the sub-law act (AI 01/2016), not the law.
+- Yearly bands 0% to €3,000, 8% to €5,400, 10% above (05/L-028 Art. 6 as replaced by 08/L-142 Art. 5, in force on publication 23 Aug 2024); the monthly bands are these ÷ 12.
+- Corporate rate 10% (06/L-105 Art. 7). TM: by 15 Apr, Jul, Oct, Jan; ¼ of estimated tax, or from the second period ¼ × 110% of last year's tax; after a loss year only the estimate (Art. 38.1, 38.2.2, 38.7.4); final by 31 March (Art. 38.4). PD the same (05/L-028 Art. 43.2.2, 43.4).
+- Trust pension 5% + 5%, each side may add voluntarily up to 15% in all (04/L-101 Art. 6). Contributions above that maximum are taxable (05/L-028 Art. 30.2.1).
+- Leave: at least 4 weeks (20 working days), +1 day per 5 years of service (03/L-212 Art. 32.1-32.2). A first-year employee gets leave after 6 months, in proportion (Art. 35); at least 1.5 days per month worked (Art. 36). Code's 1/12 a month (≈1.67) is above that floor.
+- Depreciation: straight line, buildings 5%, Category 2 20%, Category 3 10%, starts when put in service (06/L-105 Art. 16).
+
+**The law is silent** (sub-law act, ATK form or the accountant): VAT return box numbers, customer returns' boxes, EDI and payroll file formats, CD/PD layout, the minimum wage figure (the Government sets it yearly, 03/L-212 Art. 57 as amended by 08/L-142), taxable pay and the pension (law text unclear: 05/L-028 Art. 9.3 vs 30.2), net-agreed pay, part months, the carwash outside the books, posting accounts, stock at net vs gross cost, customer bonus VAT.
+
+**Amendments read:** 05/L-037 by 08/L-276 Art. 48 (2025-01-11: only reverse charge for forced sales of real estate; nothing for 4VD); 05/L-028 and 03/L-212 by 08/L-142; 06/L-032 by 10/L-025. No amendment listed for 06/L-105 or 08/L-257 (the Constitutional Court's KO159/24 struck parts of 08/L-257 Art. 9, 14, 16, 26, 79.4, 89.12, not Art. 6). 04/L-101's amendments 04/L-115, 04/L-168, 05/L-116 not read in full (05/L-116 Art. 4 is about investment limits).
+
+**Sub-law acts in the repo** (`registry/data/laws.csv`, kind `udhezim`, 654 administrative instructions): AI 01/2016 implementing 05/L-028 (personal income tax: pension, second job, payroll details), AI MF 06/2016 amending AI 03/2015 on VAT (the base AI 03/2015 itself is not in the repo), AI MF 01/2026 on fiscal devices, fiscal systems and fiscal software (the Counter and Windows app). No AI for 06/L-105. Read these before asking the accountant.

@@ -75,6 +75,12 @@ export interface PayInput {
   /** Voluntary extra percent on top of the 5%, each side. */
   extraEmployee: number;
   extraEmployer: number;
+  /**
+   * A full-time wage below the minimum wage: the employer's 5% is worked on the
+   * minimum wage instead (Law 04/L-101 Art. 6.6); the employee's stays on the
+   * actual wage. 0 or left out: no floor.
+   */
+  pensionFloor?: number;
 }
 
 export interface TaxPart {
@@ -107,7 +113,10 @@ export function payFromGross(input: PayInput, rules: PayrollRules): PayResult {
   const employeeRate = input.nonResident ? 0 : Math.min(rules.maxPensionEachSide, rules.employeePension + input.extraEmployee);
   const employerRate = input.nonResident ? 0 : Math.min(rules.maxPensionEachSide, rules.employerPension + input.extraEmployer);
   const employeePension = pct(gross, employeeRate);
-  const employerPension = pct(gross, employerRate);
+  const floor = input.nonResident ? 0 : (input.pensionFloor ?? 0);
+  // Below the floor: the mandatory 5% on the floor, any extra voluntary share on the actual wage.
+  const employerPension =
+    floor > gross ? roundMoney(pct(floor, rules.employerPension) + pct(gross, Math.max(0, employerRate - rules.employerPension))) : pct(gross, employerRate);
   const taxable = roundMoney(Math.max(0, gross - employeePension));
   const taxParts: TaxPart[] = [];
   if (input.secondary) {

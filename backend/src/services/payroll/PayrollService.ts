@@ -433,7 +433,7 @@ export class PayrollService {
       const change = changes.find((one) => one.employeeId === row.id);
       const base = contractGross(input, rules);
       const gross = change ? roundMoney(change.gross) : base;
-      const result = payFromGross(payInput(input, gross), rules);
+      const result = payFromGross({ ...payInput(input, gross), pensionFloor: fullMainMonth(input, first) ? rules.minimumWage : 0 }, rules);
       return this.line(row.id, input, result, base, change?.reason.trim() ?? null, first, rules, entries.get(row.id) ?? []);
     });
     lines.sort((a, b) => a.place.localeCompare(b.place) || a.name.localeCompare(b.name));
@@ -445,7 +445,7 @@ export class PayrollService {
     const warnings: LineWarning[] = [];
     // A full-time main job below the minimum wage; a part month or part-time is the owner's call.
     const partMonth = input.startedOn > month || (input.leftOn !== null && input.leftOn < last);
-    if (!input.secondary && input.contract !== 'part_time' && !partMonth && result.gross < rules.minimumWage) warnings.push({ key: 'belowMinimum', minimum: rules.minimumWage });
+    if (fullMainMonth(input, month) && result.gross < rules.minimumWage) warnings.push({ key: 'belowMinimum', minimum: rules.minimumWage });
     if (partMonth) warnings.push({ key: 'partMonth', startedOn: input.startedOn > month ? input.startedOn : null, leftOn: input.leftOn !== null && input.leftOn < last ? input.leftOn : null });
     if (input.leftOn !== null && input.leftOn <= last) {
       const owed = leaveBalance({ leaveDays: input.leaveDays, startedOn: input.startedOn, leftOn: input.leftOn }, entries, input.leftOn).balance;
@@ -659,9 +659,11 @@ export class PayrollService {
 
   // ---------- Paying ----------
 
-  private async checkPlace(db: DatabaseClient, placeId: number): Promise<void> {
-    const place = await db.selectFrom('money_places').select(['id', 'archived_at']).where('id', '=', placeId).executeTakeFirst();
+  /** Wages go through a bank (Law 08/L-257 Art. 6.13: every wage is paid through a licensed financial institution). */
+  private async checkPlace(db: DatabaseClient, placeId: number, wages: boolean): Promise<void> {
+    const place = await db.selectFrom('money_places').select(['id', 'kind', 'archived_at']).where('id', '=', placeId).executeTakeFirst();
     if (!place || place.archived_at) throw new ValidationError('placeId: pick where the money comes from');
+    if (wages && place.kind !== 'bank') throw new ValidationError('placeId: wages are paid through a bank account by law, not from a till or the safe');
   }
 
   /** Net pay to some or all who are still owed it, in one payment from one place. */
@@ -712,7 +714,7 @@ export class PayrollService {
     const month = seen.month;
     if (input.paidOn < month) throw new ValidationError('paidOn: pay is paid after the month starts');
     await this.db.transaction().execute(async (trx) => {
-      await this.checkPlace(trx, input.placeId);
+      await this.checkPlace(trx, input.placeId, parts.some((part) => part.kind === 'wages'));
       await assertMonthsOpen(new VatMonthRepository(trx), [input.paidOn]);
       await trx.selectFrom('payroll_months').select('id').where('id', '=', monthId).forUpdate().execute();
       const current = await trx.selectFrom('payroll_payments').select('id').where('month_id', '=', monthId).where('voided_at', 'is', null).orderBy('id').execute();
@@ -870,6 +872,12 @@ function toRow(input: EmployeeInput) {
     leave_days: input.leaveDays,
     note: input.note,
   };
+}
+
+/** A full-time main job worked the whole month: the minimum wage applies to it. */
+function fullMainMonth(input: EmployeeInput, month: string): boolean {
+  const partMonth = input.startedOn > month || (input.leftOn !== null && input.leftOn < monthEnd(month));
+  return !input.secondary && input.contract !== 'part_time' && !partMonth;
 }
 
 const payInput = (input: EmployeeInput, gross: number) => ({

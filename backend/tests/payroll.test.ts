@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seedBooks } from '../src/database/books.js';
+import { catholicEaster, orthodoxEaster } from '../src/services/payroll/holidays.js';
 import { earnedDays, leaveBalance, workingDays, yearlyDays } from '../src/services/payroll/leave.js';
 import { dueDayOf, grossFromNet, payFromGross, PAYROLL_RULES, rulesFor } from '../src/services/payroll/payrollRules.js';
 import { loginAs, resetData, setupTestApp, type TestContext } from './helpers/testApp.js';
@@ -87,8 +88,34 @@ describe('annual leave maths', () => {
 
   it('gives the balance after leave taken and corrections, and counts weekdays', () => {
     const balance = leaveBalance({ leaveDays: 20, startedOn: '2026-01-01', leftOn: null }, [{ kind: 'taken', days: 5 }, { kind: 'adjust', days: 3 }, { kind: 'adjust', days: -1 }], '2026-12-31');
-    expect(balance).toEqual({ yearly: 20, earned: 20, taken: 5, adjusted: 2, balance: 17 });
+    expect(balance).toEqual({ yearly: 20, earned: 20, taken: 5, adjusted: 2, lapsed: 0, balance: 17 });
     expect(workingDays('2026-11-16', '2026-11-22')).toBe(5);
+  });
+
+  it('skips official holidays in leave days (03/L-212 Art. 34.1, 03/L-064)', () => {
+    // 2026: Catholic Easter 5 April, Orthodox Easter 12 April.
+    expect(catholicEaster(2026)).toBe('2026-04-05');
+    expect(orthodoxEaster(2026)).toBe('2026-04-12');
+    expect(catholicEaster(2025)).toBe('2025-04-20');
+    expect(orthodoxEaster(2025)).toBe('2025-04-20');
+    // 6-10 April 2026: Easter Monday (6th), Constitution Day (9th) → 3 working days.
+    expect(workingDays('2026-04-06', '2026-04-10')).toBe(3);
+    // 13-17 April 2026: Orthodox Easter Monday (13th) → 4.
+    expect(workingDays('2026-04-13', '2026-04-17')).toBe(4);
+    // 17 February 2024 was a Saturday, so Monday 19 February was off.
+    expect(workingDays('2024-02-19', '2024-02-23')).toBe(4);
+  });
+
+  it('lets a year\'s leave lapse after 30 June of the next year (03/L-212 Art. 37.6)', () => {
+    const person = { leaveDays: 20, startedOn: '2025-01-01', leftOn: null };
+    // 2025 earned 20; 5 taken in March 2026 come from 2025's days.
+    const entries = [{ kind: 'taken' as const, days: 5, from: '2026-03-02' }];
+    expect(leaveBalance(person, entries, '2026-06-30').lapsed).toBe(0);
+    const july = leaveBalance(person, entries, '2026-07-01');
+    // 15 of 2025's days lapse; 2026's six months (10 days) stay.
+    expect(july).toMatchObject({ earned: 30, taken: 5, lapsed: 15, balance: 10 });
+    // Someone who left keeps what they had when they left: it is paid out.
+    expect(leaveBalance({ ...person, leftOn: '2026-05-31' }, entries, '2026-12-31').lapsed).toBe(0);
   });
 });
 
@@ -200,9 +227,11 @@ describe('payroll in the app', () => {
     expect(await balances()).toEqual({ '6500': 500, '6520': 25, '2210': -25, '2200': -25, '2310': -18.5, '2100': -456.5 });
     expect((await api().post(`/api/payroll/run/${month}`).set(auth()).send({})).status).toBe(409);
 
-    const { till } = await places();
+    const { till, bank } = await places();
     const paidOn = today();
-    const wages = await api().post(`/api/payroll/months/${id}/pay-wages`).set(auth()).send({ placeId: till.id, paidOn });
+    // Wages go through a bank by law (08/L-257 Art. 6.13): the till is refused.
+    expect((await api().post(`/api/payroll/months/${id}/pay-wages`).set(auth()).send({ placeId: till.id, paidOn })).status).toBe(400);
+    const wages = await api().post(`/api/payroll/months/${id}/pay-wages`).set(auth()).send({ placeId: bank!.id, paidOn });
     expect(wages.status, JSON.stringify(wages.body)).toBe(201);
     expect(wages.body.data.wagesLeft).toBe(0);
     const atk = await api().post(`/api/payroll/months/${id}/pay-atk`).set(auth()).send({ placeId: till.id, paidOn });
@@ -220,7 +249,8 @@ describe('payroll in the app', () => {
     expect(after['2200'] ?? 0).toBe(0);
     expect(after['2210'] ?? 0).toBe(0);
     expect(after['3100']).toBe(456.5 + 18.5 + 50);
-    expect(after[till.account!.number]).toBe(-(913 + 37 + 100));
+    expect(after[bank!.account!.number]).toBe(-913);
+    expect(after[till.account!.number]).toBe(-(37 + 100));
 
     // Undo refuses while anything is paid; take the payments back, then the month.
     expect((await api().post(`/api/payroll/months/${id}/undo`).set(auth())).status).toBe(409);
@@ -234,11 +264,11 @@ describe('payroll in the app', () => {
     await add({ name: 'Besnik Gashi', personalNumber: '1234567891' });
     const month = lastMonth();
     const id = (await api().post(`/api/payroll/run/${month}`).set(auth()).send({})).body.data.id;
-    const { till } = await places();
-    const some = await api().post(`/api/payroll/months/${id}/pay-wages`).set(auth()).send({ placeId: till.id, paidOn: today(), employeeIds: [first] });
+    const { bank } = await places();
+    const some = await api().post(`/api/payroll/months/${id}/pay-wages`).set(auth()).send({ placeId: bank!.id, paidOn: today(), employeeIds: [first] });
     expect(some.body.data.unpaid).toHaveLength(1);
     expect(some.body.data.wagesLeft).toBe(456.5);
-    const book = await api().get(`/api/money/places/${till.id}/book?from=${lastMonth()}-01&to=${today()}`).set(auth());
+    const book = await api().get(`/api/money/places/${bank!.id}/book?from=${lastMonth()}-01&to=${today()}`).set(auth());
     expect(book.status, JSON.stringify(book.body)).toBe(200);
     expect(book.body.data.lines.some((line: { kind: string; amount: number }) => line.kind === 'payroll' && line.amount === -456.5)).toBe(true);
   });
@@ -246,8 +276,8 @@ describe('payroll in the app', () => {
   it('pays wages once when two people press Pay at the same moment', async () => {
     await add();
     const id = (await api().post(`/api/payroll/run/${lastMonth()}`).set(auth()).send({})).body.data.id;
-    const { till } = await places();
-    const press = () => api().post(`/api/payroll/months/${id}/pay-wages`).set(auth()).send({ placeId: till.id, paidOn: today() });
+    const { bank } = await places();
+    const press = () => api().post(`/api/payroll/months/${id}/pay-wages`).set(auth()).send({ placeId: bank!.id, paidOn: today() });
     const results = await Promise.all([press(), press(), press()]);
     const statuses = results.map((result) => result.status).sort();
     // One pays; the others either see nothing left (400) or that someone else just paid (409).
@@ -269,6 +299,8 @@ describe('payroll in the app', () => {
     const arta = lines.find((line) => line.name === 'Arta Krasniqi')!;
     expect(arta).toMatchObject({ gross: 280, changedReason: 'Two unpaid days' });
     expect(arta.warnings.map((warning) => warning.key)).toEqual(['belowMinimum']);
+    // Below the minimum wage, the employer's 5% is on the €350 minimum (04/L-101 Art. 6.6): 5% of 280 + 5% of 70.
+    expect(arta).toMatchObject({ employeePension: 14, employerPension: 17.5 });
     const leaving = lines.find((line) => line.name === 'Leaving')!;
     expect(leaving.warnings.map((warning) => warning.key).sort()).toEqual(['leaveOwed', 'noPersonalNumber', 'partMonth']);
     expect((await api().post(`/api/payroll/run/${month}/preview`).set(auth()).send({ changes: [{ employeeId: low, gross: 280, reason: '' }] })).status).toBe(400);

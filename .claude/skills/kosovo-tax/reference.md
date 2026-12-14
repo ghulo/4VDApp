@@ -49,13 +49,14 @@ All figures: `PAYROLL_RULES` in `services/payroll/payrollRules.ts`, one set per 
 ## 3. Profit tax, TM instalments, yearly declaration
 
 - **Company (sh.p.k., sh.a.):** files the CD, 10% corporate income tax (Law 06/L-105). Rate is in two places: `CORPORATE_RATE` (`services/statements/taxRules.ts`) and `PROFIT_TAX_RATE` (`services/statements/YearService.ts`). Keep them equal.
-- **Individual business (B.I.):** files the PD. Bands = the monthly wage bands × 12: 0% to €3,000, 8% to €5,400, 10% above (`personalBands`). Real-profit filers only, not the 3%/9% turnover scheme under €30,000. **Default, unconfirmed.** Which form: `formOf`.
+- **Individual business (B.I.):** files the PD. Bands = the monthly wage bands × 12: 0% to €3,000, 8% to €5,400, 10% above (`personalBands`). Real-profit filers only, not the 3%/9% turnover scheme (company under €30,000, 06/L-105 Art. 38.2.1; individual business under €50,000, 05/L-028 Art. 43.2.1). Bands: law (08/L-142). The 4VD code has no threshold check; only its comments name the figures. Which form: `formOf`.
 - **TM instalments** (`YearService.ts`): a business over €30,000 a year pays each quarter by the 15th after it (`TM_DUE_DAY`, `quarterDue`): ¼ × 110% × last year's tax (Law 06/L-105 Art. 38.2.2, `LAST_YEAR_FACTOR`). First year, or after a loss: estimated from this year's profit (`TmMethod`). The rest is paid with the declaration by 31 March (`DECLARATION_DUE_MONTH_DAY`). A PD business uses the same 110% rule. **Default, unconfirmed.**
 - **Posting:** paying a TM: 2350 against the till, safe or bank. Closing a year: profit tax 8900 against 2350, then every income and cost account into retained earnings 3400, dated 31 December; the year is then locked. Direct cash flow method. **Default, unconfirmed.**
 - **CD/PD figures** (`services/statements/DeclarationService.ts`): income, costs, book profit, adjustments, losses carried forward, taxable profit, tax, instalments, rest. **Default, unconfirmed:** ATK's real box layout isn't known (`DECLARATION_LAYOUT`); figures are typed into EDI by hand.
-  - Representation (6020, 6910) deductible up to 2% of income (`REPRESENTATION_LIMIT`). **Default, unconfirmed.**
-  - Gifts and donations (6300, 6600) up to 10% of taxable profit (`DONATIONS_LIMIT`). **Default, unconfirmed.**
-  - Losses carried 6 years, oldest first (`LOSS_YEARS`). **Default, unconfirmed.**
+  - Representation (6020) deductible up to 1% of gross income (`REPRESENTATION_LIMIT`; 06/L-105 Art. 12.2, PD 05/L-028 Art. 16.2). Law.
+  - Donations (6300) up to 10% of taxable profit before them (`DONATIONS_LIMIT`; 06/L-105 Art. 11.1). Law.
+  - Gifts (6600) and entertainment (6910) never deductible: added back in full (`NOT_DEDUCTIBLE_ACCOUNTS`, adjustment `not_deductible`; 06/L-105 Art. 9.1.8, 9.1.13). Law. A gift with the business name and logo is representation: book it on 6020.
+  - Losses carried oldest first, 4 tax periods on the CD, 6 years on the PD (`LOSS_YEARS`; 06/L-105 Art. 24.2, 05/L-028 Art. 26.2). Law.
   - Carwash on the CD: two lines, takings (incl. the change machine) and costs (wages gross + employer pension, carwash bills incl. VAT), behind the `includeCarwash` switch, on by default (`EMPTY_INPUTS`, `carwash`). **Default, unconfirmed.**
 
 ## 4. Chart of accounts and posting
@@ -103,9 +104,9 @@ All figures: `PAYROLL_RULES` in `services/payroll/payrollRules.ts`, one set per 
 
 `DEFAULT_RATES` and `SMALL_ASSET_LIMIT` in `services/assets/depreciation.ts`; disposal in `services/FixedAssetService.ts`; assets from bill lines in `services/assets/billAssets.ts`. All **default, unconfirmed.**
 - Straight-line, one schedule for books and tax (Law 06/L-105).
-- Rates a year: buildings 5%, furniture / equipment / vehicles 20%, other 10%, intangibles 20%, land 0. Each asset can have its own rate.
+- Rates a year (06/L-105 Art. 16, 20): buildings 5%; furniture, vehicles and `equipment` (shown as "Computers and office equipment") 20%; `other` ("Machines and other equipment") 10%; intangibles 5% (contract life, else 20 years); land 0. Each asset keeps the rate it was saved with and can have its own.
 - Starts the month after it's put in use, runs through the month it leaves. A month is worked out once it's over; a month in a closed year is caught up in the first open month.
-- Under €1,000: flagged "may be a cost at once".
+- Up to and including €1,000: flagged "may be a cost at once" (06/L-105 Art. 16.7).
 - Leaving: gain 7200 / loss 8200. Returned to the supplier: only the depreciation it had goes back out of 6150. Sale VAT in the normal sales boxes.
 - Carwash assets are not posted. A part credit on equipment leaves the asset unchanged (known gap).
 
@@ -122,14 +123,7 @@ ATK's EDI books sample (`EDI_FORMAT`), ATK's payroll declaration sample (`DECLAR
 Read from https://github.com/lexifina/kosovo-law (the Gazette's text, Albanian checked for every figure below). The repo holds each act **as enacted**: amendments are separate acts, not applied to the text, so read the amending acts too (`data/amendments.csv`). What the code does stays in sections 1-6; this section says where the law agrees or not. Nothing in the code was changed by this check.
 
 **Law says otherwise than the code** (decide with the user, then fix):
-- **Representation:** law 1% of gross yearly income (06/L-105 Art. 12.2; PD: 05/L-028 Art. 16.2). Code 2% (`REPRESENTATION_LIMIT`).
-- **Gifts and entertainment are not deductible at all** (06/L-105 Art. 9.1.8 and 9.1.13; 05/L-028 Art. 30.1.7-1.8). Gifts with the business name and logo count as representation. Code puts 6600 (gifts) with donations under the 10% limit (`DONATION_ACCOUNTS`) and 6910 (entertainment) with representation (`REPRESENTATION_ACCOUNTS`).
-- **Donations** (6300): 10% of taxable income before them is right (06/L-105 Art. 11.1), but only to public-benefit bodies and with a receipt.
-- **Losses carried forward:** company (CD) 4 tax periods (06/L-105 Art. 24.2); individual business (PD) 6 years (05/L-028 Art. 26.2). Code 6 for both (`LOSS_YEARS`).
-- **PD turnover threshold is €50,000, not €30,000** (05/L-028 Art. 43.2: 3%/9% scheme up to €50,000; real-profit and TM instalments above). €30,000 is the company figure (06/L-105 Art. 38.2.1). Code comments use €30,000 for both (`taxRules.ts`, `YearService.ts`).
-- **Intangibles:** straight line over the life in the contract, else 20 years = 5% (06/L-105 Art. 20). Code 20% (`DEFAULT_RATES.intangible`).
-- **Category 3 is 10%:** plant and machinery and all not in 1 or 2; Category 2 (20%) is vehicles, computers, office furniture and office equipment (06/L-105 Art. 16.3-16.4). Code's "equipment 20%" is right only for office/IT equipment.
-- **Small assets:** "up to €1,000" includes €1,000 (Art. 16.7); code flags `cost < SMALL_ASSET_LIMIT`.
+- **Fixed (profit tax, 2026-12-14):** representation 1%, gifts and entertainment added back in full, losses 4 years CD / 6 PD, PD threshold €50,000 in the comments, intangibles 5%, asset kinds relabelled (equipment = computers and office, other = machines), €1,000 itself counts as small. Now in sections 3 and 5.
 - **Cash payments between businesses: limit €300**, and €100 where part is paid in kind (08/L-257 Art. 6.9-6.10). Code lists cash bills over €500 (`CASH_LIMIT`). The €500 in that law is the yearly statement of purchases over €500 per supplier (Art. 3.1.26.2), a separate duty.
 - **Wages must be paid through a licensed financial institution** (08/L-257 Art. 6.13). Payroll lets any money place pay, the till and safe included (`PayrollService.checkPlace`).
 - **Leave on public holidays:** an official holiday on a working day is not a leave day (Labour Law 03/L-212 Art. 34.1). Code counts Monday to Friday with no holidays (`workingDays`).
